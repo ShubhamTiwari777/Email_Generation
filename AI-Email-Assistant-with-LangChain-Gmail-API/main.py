@@ -25,6 +25,10 @@ if 'generated_reply' not in st.session_state:
     st.session_state.generated_reply = ""
 if 'generation_mode' not in st.session_state:
     st.session_state.generation_mode = ""
+if 'email_summary' not in st.session_state:
+    st.session_state.email_summary = ""
+if 'summary_type' not in st.session_state:
+    st.session_state.summary_type = "stuff"
 
 # --- Sidebar Configuration ---
 st.sidebar.header("⚙️ Configuration")
@@ -52,6 +56,18 @@ if Config.USE_OPENROUTER and Config.OPENROUTER_API_KEY:
         st.sidebar.info(f"Model changed to: {selected_model}")
         # Note: In a real app, you'd want to update the config dynamically
 
+# Summarization options
+if reply_generator.is_summarization_available():
+    st.sidebar.subheader("📋 Email Summarization")
+    summary_types = reply_generator.get_summary_types()
+    selected_summary_type = st.sidebar.selectbox(
+        "Summarization Chain:",
+        summary_types,
+        index=summary_types.index(st.session_state.summary_type) if st.session_state.summary_type in summary_types else 0,
+        help="• stuff: Fast, simple summary\n• map_reduce: Better for long emails\n• refine: Most detailed analysis"
+    )
+    st.session_state.summary_type = selected_summary_type
+
 # --- UI Components ---
 
 # 1. Input for the original email
@@ -62,15 +78,40 @@ email_content = st.text_area(
     placeholder="Hi, I was wondering if we could schedule a meeting for next week..."
 )
 
-# 2. Inputs for reply details
-st.header("2. Prepare Your Reply")
+# 2. Email Summary Section
+st.header("2. Email Summary")
+col1, col2 = st.columns([3, 1])
+with col1:
+    st.write("Get a quick summary of the email content using AI summarization chains.")
+with col2:
+    if st.button("📋 Generate Summary", type="secondary"):
+        if email_content.strip():
+            with st.spinner(f"Generating summary using {st.session_state.summary_type} chain..."):
+                summary, status = reply_generator.generate_summary(email_content, st.session_state.summary_type)
+                st.session_state.email_summary = summary
+                st.session_state.summary_status = status
+        else:
+            st.warning("Please paste the email content above.")
+
+# Display summary if generated
+if st.session_state.email_summary:
+    if hasattr(st.session_state, 'summary_status') and st.session_state.summary_status == "success":
+        st.success(f"✅ Summary generated using {st.session_state.summary_type} chain")
+        with st.expander("📋 Email Summary", expanded=True):
+            st.write(st.session_state.email_summary)
+    else:
+        st.error("❌ Error generating summary")
+        st.write(st.session_state.email_summary)
+
+# 3. Inputs for reply details
+st.header("3. Prepare Your Reply")
 col1, col2 = st.columns(2)
 with col1:
     recipient = st.text_input("Recipient's Email:", placeholder="original_sender@example.com")
 with col2:
     subject = st.text_input("Subject:", value="Re: Your Email")
 
-# 3. Generate the reply
+# 4. Generate the reply
 if st.button("🤖 Generate AI Reply", type="primary"):
     if email_content.strip():
         with st.spinner("Generating AI reply..."):
@@ -80,9 +121,9 @@ if st.button("🤖 Generate AI Reply", type="primary"):
     else:
         st.warning("Please paste the email content above.")
 
-# 4. Display the generated reply and provide the send link
+# 5. Display the generated reply and provide the send link
 if st.session_state.generated_reply:
-    st.header("3. Your Generated Reply")
+    st.header("4. Your Generated Reply")
     
     # Show which mode was used
     if st.session_state.generation_mode == "ai":

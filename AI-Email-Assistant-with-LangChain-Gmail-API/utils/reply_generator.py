@@ -7,11 +7,13 @@ import sys
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from utils.ai_generator import AIGenerator
+from utils.email_summarizer import EmailSummarizer
 from config import Config
 
 class ReplyGenerator:
     def __init__(self):
         self.ai_generator = AIGenerator()
+        self.email_summarizer = EmailSummarizer()
         self.use_ai = Config.USE_AI and (Config.OPENROUTER_API_KEY or Config.OPENAI_API_KEY)
     
     def generate_reply(self, email_text: str, force_template: bool = False) -> tuple[str, str]:
@@ -54,4 +56,33 @@ class ReplyGenerator:
         elif Config.OPENAI_API_KEY:
             return f"✅ Using OpenAI with model: {Config.OPENAI_MODEL}"
         else:
-            return "❌ No API key configured" 
+            return "❌ No API key configured"
+    
+    def generate_summary(self, email_text: str, summary_type: str = "stuff") -> tuple[str, str]:
+        """
+        Generate a summary of the email.
+        Returns: (summary_text, status)
+        """
+        if not email_text.strip():
+            return "No email content provided.", "error"
+        
+        if self.use_ai and self.email_summarizer.is_available():
+            try:
+                summary = self.email_summarizer.summarize_email(email_text, summary_type)
+                if summary:
+                    return summary, "success"
+                else:
+                    return "Summary generation failed. Please check your API key and try again.", "error"
+            except Exception as e:
+                print(f"Summary generation failed: {e}")
+                return f"Summary generation failed: {str(e)}", "error"
+        
+        return "AI summarization is not available. Please check your configuration.", "error"
+    
+    def get_summary_types(self) -> list:
+        """Get available summarization chain types"""
+        return self.email_summarizer.get_summary_types()
+    
+    def is_summarization_available(self) -> bool:
+        """Check if summarization is available"""
+        return self.use_ai and self.email_summarizer.is_available() 

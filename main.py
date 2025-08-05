@@ -12,4 +12,4 @@ if __name__ == "__main__":
     os.chdir(app_dir)
     
     # Run the Streamlit application
-    subprocess.run([sys.executable, "-m", "streamlit", "run", app_file, "--server.address", "0.0.0.0", "--server.port", "8501"])
+    subprocess.run([sys.executable, "-m", "streamlit", "run", app_file, "--server.address", "0.0.0.0", "--server.port", "5000"])

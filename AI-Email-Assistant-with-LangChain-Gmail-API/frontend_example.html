@@ -1,0 +1,304 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Email Assistant Frontend</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #333;
+            text-align: center;
+        }
+        .input-group {
+            margin-bottom: 15px;
+        }
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+        }
+        textarea, select, button {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            font-size: 14px;
+        }
+        textarea {
+            height: 120px;
+            resize: vertical;
+        }
+        button {
+            background-color: #007bff;
+            color: white;
+            border: none;
+            cursor: pointer;
+            margin: 5px 0;
+        }
+        button:hover {
+            background-color: #0056b3;
+        }
+        .result {
+            margin-top: 15px;
+            padding: 15px;
+            border-radius: 4px;
+            border-left: 4px solid #007bff;
+            background-color: #f8f9fa;
+        }
+        .error {
+            border-left-color: #dc3545;
+            background-color: #f8d7da;
+            color: #721c24;
+        }
+        .loading {
+            color: #666;
+            font-style: italic;
+        }
+        .status {
+            padding: 10px;
+            margin-bottom: 20px;
+            border-radius: 4px;
+            background-color: #d4edda;
+            border: 1px solid #c3e6cb;
+            color: #155724;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>📧 Email Assistant Frontend</h1>
+        
+        <div id="status" class="status">
+            <strong>Loading API status...</strong>
+        </div>
+        
+        <div class="input-group">
+            <label for="emailContent">Email Content:</label>
+            <textarea id="emailContent" placeholder="Paste the email content here..."></textarea>
+        </div>
+        
+        <div class="input-group">
+            <label for="summaryType">Summary Type:</label>
+            <select id="summaryType">
+                <option value="stuff">Stuff (Fast)</option>
+                <option value="map_reduce">Map Reduce (Long emails)</option>
+                <option value="refine">Refine (Detailed)</option>
+            </select>
+        </div>
+        
+        <div class="input-group">
+            <label for="sentimentType">Sentiment Analysis:</label>
+            <select id="sentimentType">
+                <option value="combined">Combined (LLM + ML)</option>
+                <option value="llm">LLM Only</option>
+                <option value="ml">Machine Learning Only</option>
+            </select>
+        </div>
+        
+        <button onclick="generateReply()">🤖 Generate Reply</button>
+        <button onclick="summarizeEmail()">📋 Summarize Email</button>
+        <button onclick="analyzeSentiment()">🎭 Analyze Sentiment</button>
+        
+        <div id="results"></div>
+    </div>
+
+    <script>
+        const API_BASE = 'http://0.0.0.0:5000';
+        
+        // Load API status on page load
+        window.onload = function() {
+            loadApiStatus();
+        };
+        
+        async function loadApiStatus() {
+            try {
+                const response = await fetch(`${API_BASE}/status`);
+                const data = await response.json();
+                
+                document.getElementById('status').innerHTML = `
+                    <strong>API Status:</strong><br>
+                    AI Available: ${data.is_ai_available ? '✅' : '❌'}<br>
+                    Summarization: ${data.is_summarization_available ? '✅' : '❌'}<br>
+                    Sentiment Analysis: ${data.is_sentiment_available ? '✅' : '❌'}
+                `;
+            } catch (error) {
+                document.getElementById('status').innerHTML = `
+                    <strong style="color: red;">❌ API Connection Failed</strong><br>
+                    Make sure the FastAPI server is running on port 5000
+                `;
+            }
+        }
+        
+        async function generateReply() {
+            const emailContent = document.getElementById('emailContent').value;
+            if (!emailContent.trim()) {
+                showResult('Please enter email content', true);
+                return;
+            }
+            
+            showResult('Generating reply...', false, true);
+            
+            try {
+                const response = await fetch(`${API_BASE}/generate-reply`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        email_content: emailContent,
+                        force_template: false
+                    })
+                });
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    showResult(`
+                        <h3>Generated Reply (${data.mode_used}):</h3>
+                        <p>${data.reply.replace(/\n/g, '<br>')}</p>
+                    `);
+                } else {
+                    showResult(`Error: ${data.error}`, true);
+                }
+            } catch (error) {
+                showResult(`Request failed: ${error.message}`, true);
+            }
+        }
+        
+        async function summarizeEmail() {
+            const emailContent = document.getElementById('emailContent').value;
+            const summaryType = document.getElementById('summaryType').value;
+            
+            if (!emailContent.trim()) {
+                showResult('Please enter email content', true);
+                return;
+            }
+            
+            showResult('Generating summary...', false, true);
+            
+            try {
+                const response = await fetch(`${API_BASE}/summarize`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        email_content: emailContent,
+                        summary_type: summaryType
+                    })
+                });
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    showResult(`
+                        <h3>Email Summary (${data.summary_type}):</h3>
+                        <p>${data.summary}</p>
+                    `);
+                } else {
+                    showResult(`Error: ${data.error}`, true);
+                }
+            } catch (error) {
+                showResult(`Request failed: ${error.message}`, true);
+            }
+        }
+        
+        async function analyzeSentiment() {
+            const emailContent = document.getElementById('emailContent').value;
+            const sentimentType = document.getElementById('sentimentType').value;
+            
+            if (!emailContent.trim()) {
+                showResult('Please enter email content', true);
+                return;
+            }
+            
+            showResult('Analyzing sentiment...', false, true);
+            
+            try {
+                const response = await fetch(`${API_BASE}/analyze-sentiment`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        email_content: emailContent,
+                        analysis_type: sentimentType
+                    })
+                });
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    const analysis = data.analysis;
+                    const sentiment = analysis.final_sentiment || 'neutral';
+                    const confidence = analysis.confidence_score || 0;
+                    const method = analysis.analysis_method || 'unknown';
+                    
+                    let resultHTML = `
+                        <h3>Sentiment Analysis Results:</h3>
+                        <p><strong>Sentiment:</strong> ${sentiment.toUpperCase()} ${getSentimentEmoji(sentiment)}</p>
+                        <p><strong>Confidence:</strong> ${confidence.toFixed(2)}</p>
+                        <p><strong>Method:</strong> ${method.replace(/_/g, ' ')}</p>
+                    `;
+                    
+                    if (analysis.llm_analysis) {
+                        resultHTML += `
+                            <h4>🤖 LLM Analysis:</h4>
+                            <p><strong>Sentiment:</strong> ${analysis.llm_analysis.sentiment}</p>
+                            <p><strong>Confidence:</strong> ${analysis.llm_analysis.confidence.toFixed(2)}</p>
+                            <p><strong>Explanation:</strong> ${analysis.llm_analysis.explanation || 'N/A'}</p>
+                        `;
+                    }
+                    
+                    if (analysis.ml_analysis) {
+                        resultHTML += `
+                            <h4>🔬 ML Analysis:</h4>
+                            <p><strong>Sentiment:</strong> ${analysis.ml_analysis.sentiment}</p>
+                            <p><strong>Confidence:</strong> ${analysis.ml_analysis.confidence.toFixed(2)}</p>
+                            <p><strong>Model:</strong> ${analysis.ml_analysis.model_type.replace(/_/g, ' ')}</p>
+                        `;
+                    }
+                    
+                    showResult(resultHTML);
+                } else {
+                    showResult(`Error: ${data.error}`, true);
+                }
+            } catch (error) {
+                showResult(`Request failed: ${error.message}`, true);
+            }
+        }
+        
+        function getSentimentEmoji(sentiment) {
+            const emojis = {
+                'positive': '😊',
+                'negative': '😞',
+                'neutral': '😐'
+            };
+            return emojis[sentiment.toLowerCase()] || '😐';
+        }
+        
+        function showResult(content, isError = false, isLoading = false) {
+            const resultsDiv = document.getElementById('results');
+            let className = 'result';
+            if (isError) className += ' error';
+            if (isLoading) className += ' loading';
+            
+            resultsDiv.innerHTML = `<div class="${className}">${content}</div>`;
+        }
+    </script>
+</body>
+</html>

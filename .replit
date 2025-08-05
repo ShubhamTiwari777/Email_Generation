@@ -26,6 +26,15 @@ mode = "sequential"
 task = "shell.exec"
 args = "python main.py"
 
+[[workflows.workflow]]
+name = "Run FastAPI Backend"
+author = 45994431
+mode = "sequential"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "cd AI-Email-Assistant-with-LangChain-Gmail-API && python api_main.py"
+
 [[ports]]
 localPort = 5000
 externalPort = 80

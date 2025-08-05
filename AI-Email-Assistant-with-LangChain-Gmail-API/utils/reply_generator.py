@@ -8,12 +8,14 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from utils.ai_generator import AIGenerator
 from utils.email_summarizer import EmailSummarizer
+from utils.sentiment_analyzer import SentimentAnalyzer
 from config import Config
 
 class ReplyGenerator:
     def __init__(self):
         self.ai_generator = AIGenerator()
         self.email_summarizer = EmailSummarizer()
+        self.sentiment_analyzer = SentimentAnalyzer()
         self.use_ai = Config.USE_AI and (Config.OPENROUTER_API_KEY or Config.OPENAI_API_KEY)
     
     def generate_reply(self, email_text: str, force_template: bool = False) -> tuple[str, str]:
@@ -85,4 +87,53 @@ class ReplyGenerator:
     
     def is_summarization_available(self) -> bool:
         """Check if summarization is available"""
-        return self.use_ai and self.email_summarizer.is_available() 
+        return self.use_ai and self.email_summarizer.is_available()
+    
+    def analyze_sentiment(self, email_text: str, analysis_type: str = "combined") -> tuple[dict, str]:
+        """
+        Analyze sentiment of the email.
+        Returns: (analysis_results, status)
+        """
+        if not email_text.strip():
+            return {}, "error"
+        
+        if self.sentiment_analyzer.is_available():
+            try:
+                if analysis_type == "combined":
+                    results = self.sentiment_analyzer.analyze_sentiment_combined(email_text)
+                elif analysis_type == "llm":
+                    sentiment, confidence, explanation = self.sentiment_analyzer.analyze_sentiment_llm(email_text)
+                    results = {
+                        "final_sentiment": sentiment,
+                        "confidence_score": confidence,
+                        "llm_analysis": {"sentiment": sentiment, "confidence": confidence, "explanation": explanation},
+                        "analysis_method": "llm_only"
+                    }
+                elif analysis_type == "ml":
+                    sentiment, confidence = self.sentiment_analyzer.analyze_sentiment_ml(email_text)
+                    results = {
+                        "final_sentiment": sentiment,
+                        "confidence_score": confidence,
+                        "ml_analysis": {"sentiment": sentiment, "confidence": confidence, "model_type": self.sentiment_analyzer.model_type},
+                        "analysis_method": "ml_only"
+                    }
+                else:
+                    results = self.sentiment_analyzer.analyze_sentiment_combined(email_text)
+                
+                if results:
+                    return results, "success"
+                else:
+                    return {}, "error"
+            except Exception as e:
+                print(f"Sentiment analysis failed: {e}")
+                return {"error": str(e)}, "error"
+        
+        return {"error": "Sentiment analysis not available"}, "error"
+    
+    def get_sentiment_models(self) -> list:
+        """Get available sentiment analysis models"""
+        return self.sentiment_analyzer.get_available_models()
+    
+    def is_sentiment_available(self) -> bool:
+        """Check if sentiment analysis is available"""
+        return self.sentiment_analyzer.is_available() 

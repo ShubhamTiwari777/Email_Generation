@@ -29,6 +29,10 @@ if 'email_summary' not in st.session_state:
     st.session_state.email_summary = ""
 if 'summary_type' not in st.session_state:
     st.session_state.summary_type = "stuff"
+if 'sentiment_analysis' not in st.session_state:
+    st.session_state.sentiment_analysis = {}
+if 'sentiment_model' not in st.session_state:
+    st.session_state.sentiment_model = "combined"
 
 # --- Sidebar Configuration ---
 st.sidebar.header("⚙️ Configuration")
@@ -68,6 +72,21 @@ if reply_generator.is_summarization_available():
     )
     st.session_state.summary_type = selected_summary_type
 
+# Sentiment Analysis options
+if reply_generator.is_sentiment_available():
+    st.sidebar.subheader("🎭 Sentiment Analysis")
+    sentiment_models = reply_generator.get_sentiment_models()
+    if 'sentiment_model' not in st.session_state:
+        st.session_state.sentiment_model = "combined" if "combined" in sentiment_models else sentiment_models[0]
+    
+    selected_sentiment_model = st.sidebar.selectbox(
+        "Analysis Method:",
+        sentiment_models,
+        index=sentiment_models.index(st.session_state.sentiment_model) if st.session_state.sentiment_model in sentiment_models else 0,
+        help="• combined: LLM + ML consensus\n• llm: AI interpretation\n• ml: TF-IDF + ML model"
+    )
+    st.session_state.sentiment_model = selected_sentiment_model
+
 # --- UI Components ---
 
 # 1. Input for the original email
@@ -103,15 +122,78 @@ if st.session_state.email_summary:
         st.error("❌ Error generating summary")
         st.write(st.session_state.email_summary)
 
-# 3. Inputs for reply details
-st.header("3. Prepare Your Reply")
+# 3. Sentiment Analysis Section
+st.header("3. Email Sentiment Analysis")
+col1, col2 = st.columns([3, 1])
+with col1:
+    st.write("Analyze the emotional tone and sentiment of the email using AI and machine learning.")
+with col2:
+    if st.button("🎭 Analyze Sentiment", type="secondary"):
+        if email_content.strip():
+            with st.spinner(f"Analyzing sentiment using {st.session_state.sentiment_model} method..."):
+                analysis, status = reply_generator.analyze_sentiment(email_content, st.session_state.sentiment_model)
+                st.session_state.sentiment_analysis = analysis
+                st.session_state.sentiment_status = status
+        else:
+            st.warning("Please paste the email content above.")
+
+# Display sentiment analysis if generated
+if st.session_state.sentiment_analysis:
+    if hasattr(st.session_state, 'sentiment_status') and st.session_state.sentiment_status == "success":
+        analysis = st.session_state.sentiment_analysis
+        final_sentiment = analysis.get('final_sentiment', 'neutral')
+        confidence = analysis.get('confidence_score', 0.0)
+        
+        # Get emoji for sentiment
+        from utils.sentiment_analyzer import SentimentAnalyzer
+        temp_analyzer = SentimentAnalyzer()
+        emoji = temp_analyzer.get_sentiment_emoji(final_sentiment)
+        
+        st.success(f"✅ Sentiment analysis completed using {analysis.get('analysis_method', 'unknown')} method")
+        
+        with st.expander(f"🎭 Sentiment Analysis Results {emoji}", expanded=True):
+            # Main result
+            col1, col2, col3 = st.columns(3)
+            with col1:
+                st.metric("Overall Sentiment", final_sentiment.title(), delta=None)
+            with col2:
+                st.metric("Confidence Score", f"{confidence:.2f}", delta=None)
+            with col3:
+                st.metric("Method Used", analysis.get('analysis_method', 'N/A').replace('_', ' ').title(), delta=None)
+            
+            # Detailed results
+            if 'llm_analysis' in analysis and analysis['llm_analysis']:
+                st.subheader("🤖 LLM Analysis")
+                llm_data = analysis['llm_analysis']
+                st.write(f"**Sentiment:** {llm_data.get('sentiment', 'N/A').title()}")
+                st.write(f"**Confidence:** {llm_data.get('confidence', 0):.2f}")
+                if 'explanation' in llm_data:
+                    st.write(f"**Explanation:** {llm_data['explanation']}")
+            
+            if 'ml_analysis' in analysis and analysis['ml_analysis']:
+                st.subheader("🔬 Machine Learning Analysis")
+                ml_data = analysis['ml_analysis']
+                st.write(f"**Sentiment:** {ml_data.get('sentiment', 'N/A').title()}")
+                st.write(f"**Confidence:** {ml_data.get('confidence', 0):.2f}")
+                st.write(f"**Model Type:** {ml_data.get('model_type', 'N/A').replace('_', ' ').title()}")
+            
+            # Additional insights
+            if 'email_length' in analysis:
+                st.info(f"📊 Email contains {analysis['email_length']} words")
+    else:
+        st.error("❌ Error analyzing sentiment")
+        if st.session_state.sentiment_analysis.get('error'):
+            st.write(st.session_state.sentiment_analysis['error'])
+
+# 4. Inputs for reply details
+st.header("4. Prepare Your Reply")
 col1, col2 = st.columns(2)
 with col1:
     recipient = st.text_input("Recipient's Email:", placeholder="original_sender@example.com")
 with col2:
     subject = st.text_input("Subject:", value="Re: Your Email")
 
-# 4. Generate the reply
+# 5. Generate the reply
 if st.button("🤖 Generate AI Reply", type="primary"):
     if email_content.strip():
         with st.spinner("Generating AI reply..."):
@@ -121,9 +203,9 @@ if st.button("🤖 Generate AI Reply", type="primary"):
     else:
         st.warning("Please paste the email content above.")
 
-# 5. Display the generated reply and provide the send link
+# 6. Display the generated reply and provide the send link
 if st.session_state.generated_reply:
-    st.header("4. Your Generated Reply")
+    st.header("5. Your Generated Reply")
     
     # Show which mode was used
     if st.session_state.generation_mode == "ai":
